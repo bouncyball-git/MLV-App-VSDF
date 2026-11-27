@@ -100,6 +100,8 @@ private slots:
     void on_horizontalSliderRbfDenoiseLuma_valueChanged(int position);
     void on_horizontalSliderRbfDenoiseChroma_valueChanged(int position);
     void on_horizontalSliderRbfDenoiseRange_valueChanged(int position);
+    void on_horizontalSliderVsdfDenoiseLuma_valueChanged(int position);
+    void on_horizontalSliderVsdfDenoiseChroma_valueChanged(int position);
     void on_horizontalSliderGrainStrength_valueChanged(int position);
     void on_horizontalSliderGrainLumaWeight_valueChanged(int position);
     void on_horizontalSliderLutStrength_valueChanged(int position);
@@ -147,6 +149,8 @@ private slots:
     void on_horizontalSliderRbfDenoiseLuma_doubleClicked();
     void on_horizontalSliderRbfDenoiseChroma_doubleClicked();
     void on_horizontalSliderRbfDenoiseRange_doubleClicked();
+    void on_horizontalSliderVsdfDenoiseLuma_doubleClicked();
+    void on_horizontalSliderVsdfDenoiseChroma_doubleClicked();
     void on_horizontalSliderGrainStrength_doubleClicked();
     void on_horizontalSliderGrainLumaWeight_doubleClicked();
     void on_horizontalSliderLutStrength_doubleClicked();
@@ -264,6 +268,8 @@ private slots:
     void on_label_RbfDenoiseLuma_doubleClicked( void );
     void on_label_RbfDenoiseChroma_doubleClicked( void );
     void on_label_RbfDenoiseRange_doubleClicked( void );
+    void on_label_VsdfDenoiseLuma_doubleClicked( void );
+    void on_label_VsdfDenoiseChroma_doubleClicked( void );
     void on_label_GrainStrength_doubleClicked( void );
     void on_label_GrainLumaWeight_doubleClicked( void );
     void on_labelAudioTrack_sizeChanged( void );
@@ -573,6 +579,7 @@ private:
     QRecentFilesMenu *m_pRecentFilesMenu;
     void selectDebayerAlgorithm( void );
     void enableCreativeAdjustments( bool enable );
+    void enableVsdfDenoise( bool enable );
     void resultingResolution( void );
     bool isExportSequence( void );
     void setMarkColor(int clipNr , uint8_t mark);

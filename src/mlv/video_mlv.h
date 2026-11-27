@@ -44,8 +44,12 @@ void freeMlvObject(mlvObject_t * video);
 /* To enable and disable caching */
 void disableMlvCaching(mlvObject_t * video);
 void enableMlvCaching(mlvObject_t * video);
-/* Reset cache, to recache all frames, clears simgle frame cache too */
+/* Reset cache, to recache all frames, clears simgle frame cache too (and the clip's noise for VSDF,
+ * worked out again: what resets the cache may change the raw data) */
 void resetMlvCache(mlvObject_t * video);
+/* VSDF's denoisers (vsdf_denoise.h): luma 0..2 before the debayer, chroma 0..4 after it, 0 off.
+ * Recaches the frames, keeping the clip's noise */
+void setMlvVsdfDenoise(mlvObject_t * video, float luma, float chroma);
 /* For setting how much can be cached - "MegaBytes" == MebiBytes (thanks dmilligan) */
 void setMlvRawCacheLimitMegaBytes(mlvObject_t * video, uint64_t megaByteLimit);
 void setMlvRawCacheLimitFrames(mlvObject_t * video, uint64_t frameLimit);

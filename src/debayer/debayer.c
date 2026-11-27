@@ -2,10 +2,14 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include <pthread.h>
 
 #include "debayer.h"
 #include "librtprocesswrapper.h"
+#include "vsdf.h"
+#include "vsdf_denoise.h"
+#include "../processing/raw_processing.h" /* get_kelvin_multipliers_rgb */
 
 #define MIN(X, Y) (((X) < (Y)) ? (X) : (Y))
 #define MAX(X, Y) (((X) > (Y)) ? (X) : (Y))
@@ -132,6 +136,97 @@ void debayerAmaze(uint16_t * __restrict debayerto, float * __restrict bayerdata,
 }
 
 
+
+/* VSDF. The other debayers here take the frame in raw units with the black level in it; VSDF wants black
+ * at 0, white at 1 and the white balance applied, and gives floats back. So: the levels and a white
+ * balance on the way in, both undone on the way out (the processing applies the real ones later). */
+void debayerVsdf(uint16_t * __restrict debayerto, float * __restrict bayerdata, int width, int height,
+                 int black16, int white16, float noise_a, float noise_b, float luma, float chroma)
+{
+    int pixelsize = width * height;
+
+    /* A processor without the vectors VSDF is compiled with, or a frame too small for it: bilinear */
+    if (!vsdf_supported() || width < 32 || height < 32 || white16 <= black16)
+    {
+        debayerBasic(debayerto, bayerdata, width, height, 1);
+        return;
+    }
+
+    /* Any multipliers do, as long as VSDF is told them: daylight's, green at 1 (red at even row and
+     * column, as everywhere here) */
+    double kelvin_wb[3];
+    get_kelvin_multipliers_rgb(6500, kelvin_wb);
+    float mul[3] = { (float)(kelvin_wb[0] / kelvin_wb[1]), 1.0f, (float)(kelvin_wb[2] / kelvin_wb[1]) };
+    float range = (float)(white16 - black16);
+    float scale = 1.0f / range;
+
+    #pragma omp parallel for
+    for (int y = 0; y < height; ++y)
+    {
+        float * row = bayerdata + (y * width);
+        for (int x = 0; x < width; ++x)
+        {
+            int c = ((y & 1) == (x & 1)) ? ((y & 1) ? 2 : 0) : 1;
+            row[x] = (row[x] - black16) * scale * mul[c];
+        }
+    }
+
+    /* The denoisers around VSDF as debayerlab chains them (vsdf_denoise.h): where the noise is known,
+     * the raw denoiser on the mosaic before (luma), VSDF told how much noise is left after it, and the
+     * colour cleaner on its picture after (chroma) */
+    int known = noise_a > 0.0f;
+    if (!known || !(luma > 0.0f)) luma = 0.0f;
+    if (!known || !(chroma > 0.0f)) chroma = 0.0f;
+    if (luma > 0.0f && vsdf_raw_denoise(bayerdata, width, height, 0, 0, mul, noise_a, noise_b, luma) != 0)
+        luma = 0.0f;   /* no memory for it: as if off */
+
+    float * rgb = (float *)malloc((size_t)pixelsize * 3 * sizeof(float));
+    vsdf_params params;
+    vsdf_default_params(&params);
+    params.wb[0] = mul[0];
+    params.wb[2] = mul[2];
+    params.noise_a = (luma > 0.0f) ? noise_a * VSDF_RESIDUAL_VARIANCE : noise_a;
+    params.noise_b = (luma > 0.0f) ? noise_b * VSDF_RESIDUAL_VARIANCE : noise_b;
+    /* The detail green borrows from red and blue weighed against its noise: where the cleaner will
+     * take out what that moves into the colour */
+    params.shrink = (chroma > 0.0f) ? 3.0f * fminf(luma, 1.0f) : 0.0f;
+
+    if (rgb == NULL || vsdf_demosaic(bayerdata, width, height, &params, rgb) != VSDF_OK)
+    {
+        /* No memory for it: the frame as it came, and bilinear */
+        free(rgb);
+        #pragma omp parallel for
+        for (int y = 0; y < height; ++y)
+        {
+            float * row = bayerdata + (y * width);
+            for (int x = 0; x < width; ++x)
+            {
+                int c = ((y & 1) == (x & 1)) ? ((y & 1) ? 2 : 0) : 1;
+                row[x] = row[x] / (scale * mul[c]) + black16;
+            }
+        }
+        debayerBasic(debayerto, bayerdata, width, height, 1);
+        return;
+    }
+
+    /* The colour cleaner, with the frame's noise and the share of it the raw denoiser left
+     * (no memory for it: the picture as VSDF made it) */
+    if (chroma > 0.0f)
+        vsdf_chroma_clean(rgb, width, height, mul, noise_a, noise_b, chroma, vsdf_noise_left(luma));
+
+    /* Back to raw units with the black level in them, as the processing expects */
+    #pragma omp parallel for
+    for (int i = 0; i < pixelsize; ++i)
+    {
+        for (int c = 0; c < 3; ++c)
+        {
+            float v = rgb[i * 3 + c] / mul[c] * range + black16;
+            debayerto[i * 3 + c] = (v <= 0.0f) ? 0 : (v >= 65535.0f) ? 65535 : (uint16_t)(v + 0.5f);
+        }
+    }
+
+    free(rgb);
+}
 
 /* Quite quick bilinear debayer, floating point sadly; threads argument is unused */
 void debayerBasic(uint16_t * __restrict debayerto, float * __restrict bayerdata, int width, int height, int threads)

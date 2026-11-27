@@ -796,6 +796,13 @@ mlvObject_t * initMlvObject()
     video->ca_red = 0.0;
     video->ca_blue = 0.0;
 
+    /* VSDF's denoisers: debayerlab's defaults (colour cleaned, grain kept); the noise not worked out */
+    video->vsdf_luma = 0.0f;
+    video->vsdf_chroma = 1.0f;
+    video->vsdf_noise_state = 0;
+    video->vsdf_noise_a = 0.0f;
+    video->vsdf_noise_b = 0.0f;
+
     /* CURV lookup table */
     video->linearise_lut = NULL;
 

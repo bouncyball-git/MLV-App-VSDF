@@ -2,11 +2,14 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <pthread.h>
 
 #include "video_mlv.h"
+#include "llrawproc/llrawproc.h"
 #include "../debayer/debayer.h"
+#include "../debayer/vsdf_denoise.h"
 #include "../ca_correct/CA_correct_RT.h"
 #include "../debayer/wb_conversion.h"
 
@@ -22,10 +25,86 @@
 #define DEBUG(CODE)
 #endif
 
+/* Guards the clip's noise for VSDF while it is worked out (get_vsdf_noise) */
+static pthread_mutex_t vsdf_noise_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 void resetMlvCache(mlvObject_t * video)
 {
     resetMlvCachedFrame(video);
     mark_mlv_uncached(video);
+
+    /* What resets the cache may change the raw data (raw corrections, dual ISO, dark frame...):
+     * VSDF's noise is worked out again on the next frame */
+    pthread_mutex_lock(&vsdf_noise_mutex);
+    video->vsdf_noise_state = 0;
+    pthread_mutex_unlock(&vsdf_noise_mutex);
+}
+
+void setMlvVsdfDenoise(mlvObject_t * video, float luma, float chroma)
+{
+    video->vsdf_luma = luma;
+    video->vsdf_chroma = chroma;
+    /* The frames again, the noise as it was: the raw data has not changed */
+    resetMlvCachedFrame(video);
+    mark_mlv_uncached(video);
+}
+
+/* The clip's noise for VSDF and its denoisers (vsdf_denoise.h), worked out once per clip on its
+ * middle frame, so that every frame, previewed or exported, gets the same: measured on that frame
+ * (vsdf_measure_noise); where it does not tell, the camera's table at the clip's ISO; with dual ISO
+ * not known at all (two exposures merged have no one noise): VSDF alone, its denoisers off. One
+ * thread works it out, the others wait for it. black16, white16: the levels on the 16 bit scale of
+ * getMlvRawFrameFloat. */
+static void get_vsdf_noise(mlvObject_t * video, int black16, int white16, float * a, float * b)
+{
+    pthread_mutex_lock(&vsdf_noise_mutex);
+    if (video->vsdf_noise_state == 0)
+    {
+        int width = getMlvWidth(video);
+        int height = getMlvHeight(video);
+        float range = (float)(white16 - black16);
+        int dual_iso = llrpGetFixRawMode(video) && llrpGetDualIsoMode(video) && video->llrawproc->diso_validity;
+
+        video->vsdf_noise_state = 3;
+        video->vsdf_noise_a = 0.0f;
+        video->vsdf_noise_b = 0.0f;
+        if (!dual_iso && range > 0.0f)
+        {
+            float measured_a = 0.0f, measured_b = 0.0f;
+            float * frame = (float *)malloc((size_t)width * height * sizeof(float));
+            if (frame)
+            {
+                getMlvRawFrameFloat(video, getMlvFrames(video) / 2, frame);
+                float scale = 1.0f / range;
+                for (size_t i = 0; i < (size_t)width * height; ++i) frame[i] = (frame[i] - black16) * scale;
+                if (vsdf_measure_noise(frame, width, height, 0, 0, &measured_a, &measured_b))
+                {
+                    video->vsdf_noise_state = 1;
+                    video->vsdf_noise_a = measured_a;
+                    video->vsdf_noise_b = measured_b;
+                }
+                free(frame);
+            }
+            if (video->vsdf_noise_state != 1)
+            {
+                /* The table's units are 14 bits: the 16 bit scale's range is four times that */
+                char camera[sizeof(getMlvCamera(video)) + 1];
+                memcpy(camera, getMlvCamera(video), sizeof(getMlvCamera(video)));
+                camera[sizeof(camera) - 1] = '\0';
+                if (vsdf_table_noise(camera, (int)getMlvIso(video), range / 4.0f, &measured_a, &measured_b))
+                {
+                    video->vsdf_noise_state = 2;
+                    video->vsdf_noise_a = measured_a;
+                    video->vsdf_noise_b = measured_b;
+                }
+            }
+        }
+        DEBUG( printf("\nVSDF noise: %s, a %.4e b %.4e\n", video->vsdf_noise_state == 1 ? "measured on the clip" :
+                      video->vsdf_noise_state == 2 ? "camera table" : "not known", video->vsdf_noise_a, video->vsdf_noise_b); )
+    }
+    *a = video->vsdf_noise_a;
+    *b = video->vsdf_noise_b;
+    pthread_mutex_unlock(&vsdf_noise_mutex);
 }
 
 void disableMlvCaching(mlvObject_t * video)
@@ -306,8 +385,9 @@ void get_mlv_raw_frame_debayered( mlvObject_t * video,
 
     wb_convert_info_t wb_info;
 
-    /* WB conversion for ideal debayer result, not for bilinear, easy and non debayer */
-    if( !( debayer_type == 0 || debayer_type == 2 || debayer_type == 3 ) )
+    /* WB conversion for ideal debayer result, not for bilinear, easy and non debayer
+     * (and not for VSDF, 9: it does its own levels and white balance, debayerVsdf) */
+    if( !( debayer_type == 0 || debayer_type == 2 || debayer_type == 3 || debayer_type == 9 ) )
     {
         wb_convert(&wb_info, temp_memory, width, height, getMlvBlackLevel(video));
 
@@ -348,6 +428,18 @@ void get_mlv_raw_frame_debayered( mlvObject_t * video,
     {
         debayerAhd(output_frame, temp_memory, width, height);
     }
+    else if (debayer_type == 9 )
+    {
+        /* VSDF: the levels on the frame's 16 bit scale (getMlvRawFrameFloat's shift), the clip's
+         * noise, and its two denoisers around it */
+        int shift_val = (llrpHQDualIso(video)) ? 0 : (16 - getMlvBitdepth(video));
+        int black16 = getMlvBlackLevel(video) << shift_val;
+        int white16 = getMlvWhiteLevel(video) << shift_val;
+        float noise_a, noise_b;
+        get_vsdf_noise(video, black16, white16, &noise_a, &noise_b);
+        debayerVsdf(output_frame, temp_memory, width, height, black16, white16,
+                    noise_a, noise_b, video->vsdf_luma, video->vsdf_chroma);
+    }
     else
     {
         /* Debayer quickly (bilinearly) */
@@ -355,6 +447,6 @@ void get_mlv_raw_frame_debayered( mlvObject_t * video,
     }
 
     /* WB conversion undo for ideal debayer result */
-    if( !( debayer_type == 0 || debayer_type == 2 || debayer_type == 3 ) )
+    if( !( debayer_type == 0 || debayer_type == 2 || debayer_type == 3 || debayer_type == 9 ) )
         wb_undo(&wb_info, output_frame, width, height, getMlvBlackLevel(video));
 }

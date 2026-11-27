@@ -166,6 +166,8 @@ SOURCES += \
     ../../src/debayer/debayer.c \
     ../../src/debayer/conv.c \
     ../../src/debayer/basic.c \
+    ../../src/debayer/vsdf.c \
+    ../../src/debayer/vsdf_denoise.c \
     ../../src/ca_correct/CA_correct_RT.c \
     ../../src/matrix/matrix.c \
     ../../src/mlv/frame_caching.c \
@@ -317,6 +319,8 @@ HEADERS += MainWindow.h \
     ../../src/debayer/helpersse2.h \
     ../../src/debayer/conv.h \
     ../../src/debayer/basic.h \
+    ../../src/debayer/vsdf.h \
+    ../../src/debayer/vsdf_denoise.h \
     ../../src/ca_correct/CA_correct_RT.h \
     ../../src/matrix/matrix.h \
     ../../src/mlv/mlv.h \

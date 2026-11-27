@@ -188,6 +188,13 @@ Cameras like EOS 100D, 700D,... have wrong colored focus dots in the image. Thes
 <p>This is a very simple 2D median denoiser. Window size and Strength can be adjusted.</p>
 <h3 id="denoiser-rbf">Denoiser RBF</h3>
 <p>This is a denoiser which works via recursive bilateral filtering. MLVApp separates the filter to luma and chroma. The filter radius can be defined.</p>
+<h3 id="denoiser-vsdf">Denoiser VSDF</h3>
+<p>The two denoisers that belong to the VSDF debayer (from debayerlab). They are active only when &quot;VSDF&quot; is the selected debayer, and both work from the camera&#39;s noise, which MLV App measures on the clip itself (on its middle frame, from the difference of the two greens of each 2x2 block in flat areas), so they adapt to the camera, the ISO and the recording mode (binned, line-skipped or 1:1 crop). If the clip does not allow a measurement, the measured noise of the camera at that ISO is used. With Dual ISO processing on they are inactive.</p>
+<ul>
+<li>VSDF Denoise Luma: the raw denoiser. It works on the RAW data before the debayer and removes the grain of the brightness. 0: off, the grain stays; 1: as measured best.</li>
+<li>VSDF Denoise Chroma: the colour cleaner. It works on the debayered picture and removes colour noise (speckles and blotches) only, leaving the brightness as it is. 0: off; 1: as measured best (default); higher values remove more colour noise and some fine colour detail with it.</li>
+</ul>
+<p>With both on, VSDF also moves the grain it would copy from red and blue samples into green over to where the colour cleaner removes it.</p>
 <h3 id="grain">Grain</h3>
 <p>Use the grain strength slider to add some very simple generated film grain. Use the grain luma weight slider to apply more grain to highlights and less grain to shadows.</p>
 <h2 id="4-6-hsl-hue-saturation-luminance-">4.6 HSL (Hue Saturation Luminance)</h2>

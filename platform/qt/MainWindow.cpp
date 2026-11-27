@@ -1189,6 +1189,9 @@ void MainWindow::initGui( void )
     //We dont want a context menu which could disable the menu bar
     setContextMenuPolicy(Qt::NoContextMenu);
 
+    //VSDF's denoisers: usable with the VSDF debayer only
+    enableVsdfDenoise( ui->comboBoxDebayer->currentIndex() == ReceiptSettings::VSDF );
+
     //Darktheme menu
     m_darkFrameGroup = new QActionGroup( this );
     m_darkFrameGroup->setExclusive( true );
@@ -1839,6 +1842,9 @@ void MainWindow::startExportPipe(QString fileName)
             break;
         case ReceiptSettings::DCB:
             setMlvUseDcbDebayer( m_pMlvObject );
+            break;
+        case ReceiptSettings::VSDF:
+            setMlvUseVsdfDebayer( m_pMlvObject );
             break;
         default:
             break;
@@ -3356,6 +3362,9 @@ void MainWindow::startExportAVFoundation(QString fileName)
         case ReceiptSettings::DCB:
             setMlvUseDcbDebayer( m_pMlvObject );
             break;
+        case ReceiptSettings::VSDF:
+            setMlvUseVsdfDebayer( m_pMlvObject );
+            break;
         default:
             break;
         }
@@ -4328,6 +4337,16 @@ void MainWindow::readXmlElementsFromFile(QXmlStreamReader *Rxml, ReceiptSettings
             receipt->setRbfDenoiserRange( Rxml->readElementText().toInt() );
             Rxml->readNext();
         }
+        else if( Rxml->isStartElement() && Rxml->name() == QString( "vsdfDenoiseLuma" ) )
+        {
+            receipt->setVsdfDenoiseLuma( Rxml->readElementText().toInt() );
+            Rxml->readNext();
+        }
+        else if( Rxml->isStartElement() && Rxml->name() == QString( "vsdfDenoiseChroma" ) )
+        {
+            receipt->setVsdfDenoiseChroma( Rxml->readElementText().toInt() );
+            Rxml->readNext();
+        }
         else if( Rxml->isStartElement() && Rxml->name() == QString( "grainStrength" ) )
         {
             receipt->setGrainStrength( Rxml->readElementText().toInt() );
@@ -4662,6 +4681,8 @@ void MainWindow::writeXmlElementsToFile(QXmlStreamWriter *xmlWriter, ReceiptSett
     xmlWriter->writeTextElement( "rbfDenoiserLuma",         QString( "%1" ).arg( receipt->rbfDenoiserLuma() ) );
     xmlWriter->writeTextElement( "rbfDenoiserChroma",       QString( "%1" ).arg( receipt->rbfDenoiserChroma() ) );
     xmlWriter->writeTextElement( "rbfDenoiserRange",        QString( "%1" ).arg( receipt->rbfDenoiserRange() ) );
+    xmlWriter->writeTextElement( "vsdfDenoiseLuma",         QString( "%1" ).arg( receipt->vsdfDenoiseLuma() ) );
+    xmlWriter->writeTextElement( "vsdfDenoiseChroma",       QString( "%1" ).arg( receipt->vsdfDenoiseChroma() ) );
     xmlWriter->writeTextElement( "grainStrength",           QString( "%1" ).arg( receipt->grainStrength() ) );
     xmlWriter->writeTextElement( "grainLumaWeight",         QString( "%1" ).arg( receipt->grainLumaWeight() ) );
     xmlWriter->writeTextElement( "rawFixesEnabled",         QString( "%1" ).arg( receipt->rawFixesEnabled() ) );
@@ -4922,6 +4943,11 @@ void MainWindow::setSliders(ReceiptSettings *receipt, bool paste)
     ui->horizontalSliderRbfDenoiseChroma->setValue( receipt->rbfDenoiserChroma() );
     ui->horizontalSliderRbfDenoiseRange->setValue( receipt->rbfDenoiserRange() );
 
+    //VSDF's denoisers live in the mlv object (debayer stage): set them even where the slider stays
+    ui->horizontalSliderVsdfDenoiseLuma->setValue( receipt->vsdfDenoiseLuma() );
+    ui->horizontalSliderVsdfDenoiseChroma->setValue( receipt->vsdfDenoiseChroma() );
+    on_horizontalSliderVsdfDenoiseLuma_valueChanged( ui->horizontalSliderVsdfDenoiseLuma->value() );
+
     ui->horizontalSliderGrainStrength->setValue( receipt->grainStrength() );
     ui->horizontalSliderGrainLumaWeight->setValue( receipt->grainLumaWeight() );
 
@@ -5139,6 +5165,7 @@ void MainWindow::setSliders(ReceiptSettings *receipt, bool paste)
 
     if( ui->actionPlaybackPosition->isChecked() ) ui->horizontalSliderPosition->setValue( receipt->lastPlaybackPosition() );
     ui->comboBoxDebayer->setCurrentIndex( receipt->debayer() );
+    enableVsdfDenoise( receipt->debayer() == ReceiptSettings::VSDF );
     on_comboBoxDebayer_currentIndexChanged( receipt->debayer() );
 
     ui->checkBoxVidstabEnable->setChecked( receipt->vidStabEnabled() );
@@ -5230,6 +5257,8 @@ void MainWindow::setReceipt( ReceiptSettings *receipt )
     receipt->setRbfDenoiserLuma( ui->horizontalSliderRbfDenoiseLuma->value() );
     receipt->setRbfDenoiserChroma( ui->horizontalSliderRbfDenoiseChroma->value() );
     receipt->setRbfDenoiserRange( ui->horizontalSliderRbfDenoiseRange->value() );
+    receipt->setVsdfDenoiseLuma( ui->horizontalSliderVsdfDenoiseLuma->value() );
+    receipt->setVsdfDenoiseChroma( ui->horizontalSliderVsdfDenoiseChroma->value() );
     receipt->setGrainStrength( ui->horizontalSliderGrainStrength->value() );
     receipt->setGrainLumaWeight( ui->horizontalSliderGrainLumaWeight->value() );
 
@@ -5360,6 +5389,8 @@ void MainWindow::replaceReceipt(ReceiptSettings *receiptTarget, ReceiptSettings 
     if( paste && cdui->checkBoxDenoise->isChecked() )    receiptTarget->setRbfDenoiserLuma( receiptSource->rbfDenoiserLuma() );
     if( paste && cdui->checkBoxDenoise->isChecked() )    receiptTarget->setRbfDenoiserChroma( receiptSource->rbfDenoiserChroma() );
     if( paste && cdui->checkBoxDenoise->isChecked() )    receiptTarget->setRbfDenoiserRange( receiptSource->rbfDenoiserRange() );
+    if( paste && cdui->checkBoxDenoise->isChecked() )    receiptTarget->setVsdfDenoiseLuma( receiptSource->vsdfDenoiseLuma() );
+    if( paste && cdui->checkBoxDenoise->isChecked() )    receiptTarget->setVsdfDenoiseChroma( receiptSource->vsdfDenoiseChroma() );
     if( paste && cdui->checkBoxGrain->isChecked() )      receiptTarget->setGrainStrength( receiptSource->grainStrength() );
     if( paste && cdui->checkBoxGrain->isChecked() )      receiptTarget->setGrainLumaWeight( receiptSource->grainLumaWeight() );
 
@@ -5563,6 +5594,8 @@ void MainWindow::addClipToExportQueue(int row, QString fileName)
     receipt->setRbfDenoiserLuma( GET_RECEIPT( row )->rbfDenoiserLuma() );
     receipt->setRbfDenoiserChroma( GET_RECEIPT( row )->rbfDenoiserChroma() );
     receipt->setRbfDenoiserRange( GET_RECEIPT( row )->rbfDenoiserRange() );
+    receipt->setVsdfDenoiseLuma( GET_RECEIPT( row )->vsdfDenoiseLuma() );
+    receipt->setVsdfDenoiseChroma( GET_RECEIPT( row )->vsdfDenoiseChroma() );
     receipt->setGrainStrength( GET_RECEIPT( row )->grainStrength() );
     receipt->setGrainLumaWeight( GET_RECEIPT( row )->grainLumaWeight() );
 
@@ -6536,6 +6569,33 @@ void MainWindow::on_horizontalSliderRbfDenoiseRange_valueChanged(int position)
     m_frameChanged = true;
 }
 
+//VSDF's raw denoiser, before the debayer (debayer stage: the frames are debayered again)
+void MainWindow::on_horizontalSliderVsdfDenoiseLuma_valueChanged(int position)
+{
+    setMlvVsdfDenoise( m_pMlvObject, position / 100.0f, ui->horizontalSliderVsdfDenoiseChroma->value() / 100.0f );
+    ui->label_VsdfDenoiseLuma->setText( QString("%1").arg( position / 100.0, 0, 'f', 2 ) );
+    m_frameChanged = true;
+}
+
+//VSDF's colour cleaner, after the debayer (debayer stage: the frames are debayered again)
+void MainWindow::on_horizontalSliderVsdfDenoiseChroma_valueChanged(int position)
+{
+    setMlvVsdfDenoise( m_pMlvObject, ui->horizontalSliderVsdfDenoiseLuma->value() / 100.0f, position / 100.0f );
+    ui->label_VsdfDenoiseChroma->setText( QString("%1").arg( position / 100.0, 0, 'f', 2 ) );
+    m_frameChanged = true;
+}
+
+//VSDF's denoisers act with the VSDF debayer only
+void MainWindow::enableVsdfDenoise( bool enable )
+{
+    ui->label_VsdfDenoiseLumaText->setEnabled( enable );
+    ui->label_VsdfDenoiseLuma->setEnabled( enable );
+    ui->horizontalSliderVsdfDenoiseLuma->setEnabled( enable );
+    ui->label_VsdfDenoiseChromaText->setEnabled( enable );
+    ui->label_VsdfDenoiseChroma->setEnabled( enable );
+    ui->horizontalSliderVsdfDenoiseChroma->setEnabled( enable );
+}
+
 void MainWindow::on_horizontalSliderGrainStrength_valueChanged(int position)
 {
     processingSetGrainStrength( m_pProcessingObject, position );
@@ -6962,6 +7022,20 @@ void MainWindow::on_horizontalSliderRbfDenoiseRange_doubleClicked()
 {
     ReceiptSettings *sliders = new ReceiptSettings(); //default
     ui->horizontalSliderRbfDenoiseRange->setValue( sliders->rbfDenoiserRange() );
+    delete sliders;
+}
+
+void MainWindow::on_horizontalSliderVsdfDenoiseLuma_doubleClicked()
+{
+    ReceiptSettings *sliders = new ReceiptSettings(); //default
+    ui->horizontalSliderVsdfDenoiseLuma->setValue( sliders->vsdfDenoiseLuma() );
+    delete sliders;
+}
+
+void MainWindow::on_horizontalSliderVsdfDenoiseChroma_doubleClicked()
+{
+    ReceiptSettings *sliders = new ReceiptSettings(); //default
+    ui->horizontalSliderVsdfDenoiseChroma->setValue( sliders->vsdfDenoiseChroma() );
     delete sliders;
 }
 
@@ -8594,6 +8668,24 @@ void MainWindow::on_label_RbfDenoiseRange_doubleClicked()
     editSlider.autoSetup( ui->horizontalSliderRbfDenoiseRange, ui->label_RbfDenoiseRange, 1.0, 0, 1.0 );
     editSlider.exec();
     ui->horizontalSliderRbfDenoiseRange->setValue( editSlider.getValue() );
+}
+
+//DoubleClick on VsdfDenoiseLuma Label
+void MainWindow::on_label_VsdfDenoiseLuma_doubleClicked()
+{
+    EditSliderValueDialog editSlider;
+    editSlider.autoSetup( ui->horizontalSliderVsdfDenoiseLuma, ui->label_VsdfDenoiseLuma, 100.0, 2, 100.0 );
+    editSlider.exec();
+    ui->horizontalSliderVsdfDenoiseLuma->setValue( editSlider.getValue() );
+}
+
+//DoubleClick on VsdfDenoiseChroma Label
+void MainWindow::on_label_VsdfDenoiseChroma_doubleClicked()
+{
+    EditSliderValueDialog editSlider;
+    editSlider.autoSetup( ui->horizontalSliderVsdfDenoiseChroma, ui->label_VsdfDenoiseChroma, 100.0, 2, 100.0 );
+    editSlider.exec();
+    ui->horizontalSliderVsdfDenoiseChroma->setValue( editSlider.getValue() );
 }
 
 //DoubleClick on GrainStrength Label
@@ -11052,7 +11144,7 @@ void MainWindow::on_actionDarkThemeModern_triggered(bool checked)
 //Debayer algorithm selection per clip
 void MainWindow::on_comboBoxDebayer_currentIndexChanged(int index)
 {
-    Q_UNUSED( index );
+    enableVsdfDenoise( index == ReceiptSettings::VSDF );
     selectDebayerAlgorithm();
 }
 
@@ -11093,6 +11185,9 @@ void MainWindow::selectDebayerAlgorithm()
             break;
         case ReceiptSettings::DCB:
             setMlvUseDcbDebayer( m_pMlvObject );
+            break;
+        case ReceiptSettings::VSDF:
+            setMlvUseVsdfDebayer( m_pMlvObject );
             break;
         default:
             break;

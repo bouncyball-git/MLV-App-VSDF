@@ -142,6 +142,17 @@ typedef struct {
     float ca_red;    /* Range -5..5 */
     float ca_blue;   /* Range -5..5 */
 
+    /* VSDF's denoisers (debayer 9, vsdf_denoise.h): luma the raw denoiser before the debayer (0..2,
+     * 0 off), chroma the colour cleaner after it (0..4, 0 off) */
+    float vsdf_luma;
+    float vsdf_chroma;
+    /* The clip's noise for them and for VSDF (variance = a x value + b, 0..1 scale before the white
+     * balance), worked out once: state 0 not yet, 1 measured on the clip, 2 from the camera table,
+     * 3 not known (dual ISO, no ISO): VSDF alone */
+    int vsdf_noise_state;
+    float vsdf_noise_a;
+    float vsdf_noise_b;
+
     /* Basically how much we can cache(can be set by MB or frames or bytes) */
     uint64_t cache_limit_bytes;
     uint64_t cache_limit_frames;

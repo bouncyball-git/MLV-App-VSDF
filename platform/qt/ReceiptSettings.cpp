@@ -49,6 +49,8 @@ ReceiptSettings::ReceiptSettings()
     m_rbfDenoiserLuma = 0;
     m_rbfDenoiserChroma = 0;
     m_rbfDenoiserRange = 40;
+    m_vsdfDenoiseLuma = 0;      /* debayerlab's defaults: the grain kept, the colour cleaned */
+    m_vsdfDenoiseChroma = 100;
     m_grainStrength = 0;
     m_grainLumaWeight = 0;
     m_highlightReconstruction = false;

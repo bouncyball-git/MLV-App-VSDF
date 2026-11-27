@@ -13,7 +13,7 @@
 class ReceiptSettings
 {
 public:
-    enum DebayerAlgorithm{ None = 0, Simple, Bilinear, LMMSE, IGV, AMaZE, AHD, RCD, DCB };
+    enum DebayerAlgorithm{ None = 0, Simple, Bilinear, LMMSE, IGV, AMaZE, AHD, RCD, DCB, VSDF };
 
     ReceiptSettings();
     void setLoaded( void )          {m_neverLoaded = false;}
@@ -55,6 +55,8 @@ public:
     void setRbfDenoiserLuma( int value )      {m_rbfDenoiserLuma = value;}
     void setRbfDenoiserChroma( int value )    {m_rbfDenoiserChroma = value;}
     void setRbfDenoiserRange( int value )     {m_rbfDenoiserRange = value;}
+    void setVsdfDenoiseLuma( int value )      {m_vsdfDenoiseLuma = value;}
+    void setVsdfDenoiseChroma( int value )    {m_vsdfDenoiseChroma = value;}
     void setGrainStrength( int value )        {m_grainStrength = value;}
     void setGrainLumaWeight( int  on )        {m_grainLumaWeight = on;}
     void setHighlightReconstruction( bool on ){m_highlightReconstruction = on;}
@@ -165,6 +167,8 @@ public:
     int rbfDenoiserLuma( void ){return m_rbfDenoiserLuma;}
     int rbfDenoiserChroma( void ){return m_rbfDenoiserChroma;}
     int rbfDenoiserRange( void ){return m_rbfDenoiserRange;}
+    int vsdfDenoiseLuma( void ){return m_vsdfDenoiseLuma;}
+    int vsdfDenoiseChroma( void ){return m_vsdfDenoiseChroma;}
     int grainStrength( void ){return m_grainStrength;}
     int grainLumaWeight( void ){return m_grainLumaWeight;}
     bool isHighlightReconstruction( void ){return m_highlightReconstruction;}
@@ -284,6 +288,8 @@ private:
     int m_rbfDenoiserLuma;
     int m_rbfDenoiserChroma;
     int m_rbfDenoiserRange;
+    int m_vsdfDenoiseLuma;      /* VSDF's raw denoiser, x 100 (0..200) */
+    int m_vsdfDenoiseChroma;    /* VSDF's colour cleaner, x 100 (0..400) */
     int m_grainStrength;
     int m_grainLumaWeight;
     bool m_highlightReconstruction;
